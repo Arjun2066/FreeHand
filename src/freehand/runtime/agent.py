@@ -1690,8 +1690,18 @@ class Agent:
             f.flush()
             env = _osutil.bash_env(env)
             argv = _osutil.bash_argv(shell, cmd, env)
-            p = _osutil.popen(argv, cwd=cwd, stdout=f, stderr=subprocess.STDOUT,
-                              stdin=subprocess.DEVNULL, env=env)
+            script = env.get(_osutil.COMMAND_ENV + "_FILE")
+            try:
+                p = _osutil.popen(argv, cwd=cwd, stdout=f, stderr=subprocess.STDOUT,
+                                  stdin=subprocess.DEVNULL, env=env)
+            except Exception:
+                if script is not None:
+                    try:
+                        os.unlink(script)
+                    except OSError:
+                        # Cleanup must not mask the original startup error.
+                        pass
+                raise
             with self._cancel_lock:
                 self._proc = p
                 cancelled = self._cancel.is_set()

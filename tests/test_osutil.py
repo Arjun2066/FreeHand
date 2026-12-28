@@ -142,6 +142,34 @@ def test_git_bash_is_told_not_to_change_directory_and_posix_gets_its_environment
     assert osutil.bash_env({"A": "1"}) == {"A": "1", "CHERE_INVOKING": "1"}
 
 
+@pytest.mark.parametrize("already_removed", [False, True])
+def test_failed_bash_start_removes_the_windows_command_file(tmp_path, monkeypatch, already_removed):
+    from fakes import make_session
+    from freehand.runtime.agent import Agent
+
+    agent = Agent(make_session(tmp_path, "http://127.0.0.1:1"))
+    agent.start()
+    monkeypatch.setattr(osutil, "WINDOWS", True)
+    monkeypatch.setattr(osutil, "find_bash", lambda: "bash")
+    monkeypatch.setattr(osutil, "_ENV_VALUE_MAX", 1)
+    scripts = []
+    failure = OSError("startup failed")
+
+    def fail_start(argv, **kwargs):
+        script = Path(kwargs["env"][osutil.COMMAND_ENV + "_FILE"])
+        scripts.append(script)
+        assert script.read_text(encoding="utf-8") == "echo hi"
+        if already_removed:
+            script.unlink()
+        raise failure
+
+    monkeypatch.setattr(osutil, "popen", fail_start)
+    with pytest.raises(OSError) as raised:
+        agent.tool_bash({"command": "echo hi"}, 1)
+    assert raised.value is failure
+    assert len(scripts) == 1 and not scripts[0].exists()
+
+
 def test_without_git_bash_on_windows_the_tool_says_what_to_install(tmp_path, monkeypatch):
     from fakes import make_session
     from freehand.runtime.agent import Agent
