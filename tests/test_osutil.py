@@ -170,6 +170,28 @@ def test_failed_bash_start_removes_the_windows_command_file(tmp_path, monkeypatc
     assert len(scripts) == 1 and not scripts[0].exists()
 
 
+@pytest.mark.parametrize("windows", [False, True])
+def test_failed_bash_start_leaves_inherited_command_file_alone(tmp_path, monkeypatch, windows):
+    from fakes import make_session
+    from freehand.runtime.agent import Agent
+
+    agent = Agent(make_session(tmp_path, "http://127.0.0.1:1"))
+    agent.start()
+    inherited = tmp_path / "existing.sh"
+    inherited.write_text("keep", encoding="utf-8")
+    monkeypatch.setenv(osutil.COMMAND_ENV + "_FILE", str(inherited))
+    monkeypatch.setattr(osutil, "WINDOWS", windows)
+    monkeypatch.setattr(osutil, "find_bash", lambda: "bash")
+
+    def fail_start(argv, **kwargs):
+        raise OSError("startup failed")
+
+    monkeypatch.setattr(osutil, "popen", fail_start)
+    with pytest.raises(OSError, match="startup failed"):
+        agent.tool_bash({"command": "echo hi"}, 1)
+    assert inherited.read_text(encoding="utf-8") == "keep"
+
+
 def test_without_git_bash_on_windows_the_tool_says_what_to_install(tmp_path, monkeypatch):
     from fakes import make_session
     from freehand.runtime.agent import Agent
